@@ -474,13 +474,17 @@ prompt_account_selection() {
     fi
 
     echo "  N) Create new account" >&2
+    echo "  L) Create new account running --no-localhost (select this when running claspalt on headless server without browser)" >&2
     echo "" >&2
 
     local choice
-    read -r -p "Selection (number or N): " choice
+    read -r -p "Selection (number, N, or L): " choice
 
     if [[ "$choice" =~ ^[Nn]$ ]]; then
       create_new_account
+      return
+    elif [[ "$choice" =~ ^[Ll]$ ]]; then
+      create_new_account "--no-localhost"
       return
     elif [[ "$choice" =~ ^[0-9]+$ ]] && [[ "$choice" -ge 1 ]] && [[ "$choice" -le "$count" ]]; then
       # Only the account name goes to stdout (return value)
@@ -499,6 +503,7 @@ prompt_account_selection() {
 ##
 create_new_account() {
   ensure_config_dir
+  local login_flag="${1:-}"
 
   while true; do
     local name
@@ -520,7 +525,11 @@ create_new_account() {
     fi
 
     echo "" >&2
-    echo "⚠️  IMPORTANT: Make sure the active browser is connected to the correct Google account." >&2
+    if [[ "$login_flag" == "--no-localhost" ]]; then
+      echo "⚠️  IMPORTANT: copy below URL in browser and login to correct Google account. Authorize, then continue. Your browser will likely throw an error. Copy the new URL and paste below." >&2
+    else
+      echo "⚠️  IMPORTANT: Make sure the active browser is connected to the correct Google account." >&2
+    fi
     echo "" >&2
     read -r -p "Press Enter when ready to continue..."
 
@@ -528,11 +537,15 @@ create_new_account() {
     echo "🔑 Logging in with clasp..." >&2
 
     # Run clasp login (redirect stdout to stderr so it doesn't pollute return value)
-    if ! clasp login >&2; then
+    if [[ "$login_flag" == "--no-localhost" ]]; then
+      if ! clasp login --no-localhost >&2; then
+        show_error "clasp login failed"
+      fi
+    elif ! clasp login >&2; then
       show_error "clasp login failed"
     fi
 
-    # Save credentials atomically (copy to temp, then move)
+    # Save credentials automically (copy to temp, then move)
     if [[ -f "$CLASP_CREDENTIALS" ]]; then
       local temp_file
       temp_file=$(mktemp)
